@@ -17,8 +17,22 @@
 <main class="editor-main">
   <form id="saveResume" class="editor-form" action="{{url_for('resume.save')}}" method="post">
     <input type="hidden" name="oldName" value="{{old_name}}">
+        <div class="editor-bar">
+          {% if desktop %}<button type="button" id="open-project" class="action-button action-outline">My resumes</button>{% else %}
+          <a class="icon-btn" href="{{url_for('resume.get_resumes')}}" aria-label="Back to My Resumes"
+             title="Back to My Resumes"><svg class="icon" aria-hidden="true"><use href="/static/img/icons.svg#house"></use></svg></a>{% endif %}
+          <div class="panel-switches">
+            <button type="button" class="action-button action-outline" data-panel="markdown" aria-controls="markdown-panel" aria-expanded="true">Markdown</button>
+            <button type="button" class="action-button action-outline" data-panel="appearance" aria-controls="appearance-panel" aria-expanded="true">Settings</button>
+          </div>
+          <div class="editor-actions">
+            <button type="submit" class="action-button action-outline">Save</button>
+            <button type="button" id="export-pdf" class="action-button action-accent"><svg class="icon" aria-hidden="true"><use href="/static/img/icons.svg#download"></use></svg> PDF</button>
+          </div>
+        </div>
+
     <div class="editor-workspace">
-      <section class="editor-panel markdown-panel" aria-label="Markdown">
+      <section id="markdown-panel" class="editor-panel markdown-panel" aria-label="Markdown">
         <label class="sr-only" for="resume-markdown">Resume Markdown</label>
         <textarea id="resume-markdown" name="content">{{content}}</textarea>
       </section>
@@ -33,17 +47,7 @@
         </div>
       </section>
 
-      <aside class="editor-panel appearance-panel" aria-label="Appearance">
-        <div class="editor-bar">
-          {% if desktop %}<button type="button" id="open-project" class="action-button action-outline">Open</button>{% else %}
-          <a class="icon-btn" href="{{url_for('resume.get_resumes')}}" aria-label="Back to My Resumes"
-             title="Back to My Resumes"><svg class="icon" aria-hidden="true"><use href="/static/img/icons.svg#house"></use></svg></a>{% endif %}
-          <div class="editor-actions">
-            <button type="submit" class="action-button action-outline">Save</button>
-            <button type="button" id="export-pdf" class="action-button action-accent"><svg class="icon" aria-hidden="true"><use href="/static/img/icons.svg#download"></use></svg> PDF</button>
-          </div>
-        </div>
-
+      <aside id="appearance-panel" class="editor-panel appearance-panel" aria-label="Appearance">
         <div class="appearance-scroll">
           <div class="editor-title">
             <button type="button" id="name-text" class="resume-name" title="Rename resume">{{name}} <svg class="icon" aria-hidden="true"><use href="/static/img/icons.svg#pencil"></use></svg></button>
@@ -95,6 +99,20 @@
     </div>
   </form>
 </main>
+{% if desktop %}
+<dialog id="resume-library" aria-labelledby="library-title">
+  <header><h1 id="library-title">My resumes</h1><button id="close-library" aria-label="Close">×</button></header>
+  <section><h2>On this device</h2><div class="library-tools">
+    <button id="browse-project">Open folder…</button>
+    <select id="new-template" aria-label="Resume template"></select><button id="create-template">New resume</button>
+  </div><ul id="local-projects"></ul></section>
+  <section><h2>GitHub</h2><div class="library-tools"><button id="github-account">Connect GitHub</button>
+    <button id="browse-github" hidden>Browse repositories</button></div>
+    <div id="device-prompt" hidden><p>Enter this code on GitHub: <strong id="device-code"></strong></p><button id="cancel-device">Cancel</button></div>
+    <select hidden id="repo-picker" aria-label="GitHub repository"></select><ul id="remote-projects"></ul>
+  </section><p id="library-status" role="status" aria-live="polite"></p>
+</dialog>
+{% endif %}
 
 {% include 'global/scripts.html' %}
 <script src="{% if desktop %}/static/vendor/codemirror/lib/codemirror.js{% else %}https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js{% endif %}"></script>

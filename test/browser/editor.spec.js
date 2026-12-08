@@ -139,7 +139,9 @@ test('the editor fills the screen without the site navbar, footer, or panel chro
   await expect(page.getByText('RESUME EDITOR')).toHaveCount(0);
   const box = await page.locator('.editor-workspace').boundingBox();
   // Full height, and full width apart from the gutter at each screen edge.
-  expect(box).toEqual({ x: 12, y: 0, width: 1416, height: 900 });
+  expect(box.x).toBe(12);
+  expect(box.width).toBe(1416);
+  expect(box.y + box.height).toBe(900);
   // The page itself never scrolls; the Markdown, preview, and appearance panels do.
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
   const editor = await page.locator('.markdown-panel .CodeMirror').boundingBox();
@@ -154,10 +156,10 @@ test('the editor fills the screen without the site navbar, footer, or panel chro
   })).toBe(true);
 });
 
-test('the right bar holds navigation, saving, and the resume name field', async ({ page }) => {
+test('the top bar stays available while the settings panel scrolls', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/create/project-manager');
-  const bar = page.locator('.appearance-panel .editor-bar');
+  const bar = page.locator('.editor-bar');
   await expect(bar.getByRole('link', { name: 'Back to My Resumes' })).toHaveAttribute('href', '/my-resumes');
   await expect(bar.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
   await expect(bar.getByRole('button', { name: /PDF$/ })).toBeVisible();

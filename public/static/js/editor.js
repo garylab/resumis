@@ -415,13 +415,10 @@ if (window.resumis) {
     render(true);
     window.resumis.dirty(false);
   }
-  window.resumis.onTemplate(loadProject);
-  document.getElementById('open-project').addEventListener('click', async () => {
-    try {
-      const project = await window.resumis.open();
-      if (project) loadProject(project);
-    } catch (error) { errorToast(error.message); }
-  });
+  const { initLibrary } = await import('./library.js');
+  const library = initLibrary(loadProject);
+  window.resumis.onTemplate(project => { library.close(); loadProject(project); });
+  await library.open();
   document.getElementById('saveResume').addEventListener('submit', async event => {
     event.preventDefault();
     const saving = revision;

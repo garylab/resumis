@@ -103,3 +103,28 @@ body.resizing-columns { cursor: col-resize; user-select: none; }
 .style-section:has(#photo-help-button:hover) .photo-help-tooltip,
 .style-section:has(#photo-help-button:focus) .photo-help-tooltip,
 .photo-help-tooltip:hover { display: block; }
+
+.editor-bar { background: white; flex-wrap: wrap; }
+.panel-switches, .library-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.panel-switches [aria-expanded="false"] { background: #eceef2; color: #575e70; }
+.editor-workspace.hide-markdown .markdown-panel,
+.editor-workspace.hide-appearance .appearance-panel,
+.editor-workspace:is(.hide-markdown,.hide-appearance) .col-resizer { display: none; }
+@media (min-width: 1151px) {
+  .editor-workspace.hide-markdown { grid-template-columns: minmax(0,1fr) var(--appearance-width); }
+  .editor-workspace.hide-appearance { grid-template-columns: minmax(260px,1fr) minmax(0,1fr); }
+  .editor-workspace.hide-markdown.hide-appearance { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 1150px) {
+  .editor-workspace.hide-markdown { grid-template-columns: minmax(0,1fr); }
+}
+#resume-library { margin: auto; width: min(600px, 94vw); max-height: 85vh; overflow: auto; color: #252641; border: 1px solid #ddd; border-radius: 12px; padding: 24px; background: white; }
+#resume-library::backdrop { background: #242c3c66; }
+#resume-library header { display: flex; align-items: center; justify-content: space-between; }
+#resume-library h1 { font-size: 22px; font-weight: 650; }
+#resume-library h2 { margin: 18px 0 8px; font-weight: 600; }
+#resume-library button, #resume-library select { cursor: pointer; border: 1px solid #d8dce3; border-radius: 6px; background: white; padding: 5px 10px; }
+#resume-library button:hover { background: #fff5e7; }
+#resume-library ul { margin: 10px 0; }
+#resume-library li button { width: 100%; text-align: left; margin: 2px 0; overflow-wrap: anywhere; }
+#library-status { font-size: 14px; color: #555; }

@@ -4,6 +4,8 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { readProject, writeProject } = require('./project.cjs');
 
+const github = require('./account.cjs');
+
 protocol.registerSchemesAsPrivileged([{ scheme: 'resumis', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 const home = 'resumis://app/index.html';
 let win, directory, printing, busy, dirty;
@@ -23,13 +25,49 @@ function handle(channel, action) {
   });
 }
 ipcMain.on('project-dirty', (event, value) => { if (trusted(event)) dirty = Boolean(value); });
+const registry = () => path.join(app.getPath('userData'), 'resumes.json');
+async function recent() {
+  try { return JSON.parse(await fs.readFile(registry(), 'utf8')); }
+  catch (e) { if (e.code === 'ENOENT') return []; throw e; }
+}
+async function remember(folder, name) {
+  const items = (await recent()).filter(item => item.folder !== folder);
+  await fs.writeFile(registry() + '.tmp', JSON.stringify([{ folder, name }, ...items]));
+  await fs.rename(registry() + '.tmp', registry());
+}
+async function openFolder(folder) {
+  const project = await readProject(folder);
+  await remember(folder, project.name);
+  directory = folder;
+  return project;
+}
+handle('library', async () => ({ recent: await recent(), templates: require('./templates.json').map(t => t.name) }));
+handle('library-open', async folder => {
+  if (!(await recent()).some(item => item.folder === folder)) throw new Error('Unknown project');
+  if (discard()) return openFolder(folder);
+});
+handle('library-new', name => {
+  const project = require('./templates.json').find(item => item.name === name);
+  if (project && discard()) { directory = undefined; return project; }
+});
+handle('github-status', async () => (await github.current())?.login);
+handle('github-start', github.start);
+handle('github-poll', github.poll);
+handle('github-cancel', github.cancel);
+handle('github-disconnect', github.disconnect);
+handle('github-repos', github.repositories);
+handle('github-folders', github.folders);
+handle('github-import', async (...args) => {
+  if (!discard()) return;
+  const project = await github.importProject(...args);
+  directory = undefined;
+  return project;
+});
 handle('project-open', async () => {
   if (!discard()) return;
   const choice = await dialog.showOpenDialog(win, { title: 'Open resume folder', properties: ['openDirectory'] });
   if (choice.canceled) return;
-  const project = await readProject(choice.filePaths[0]);
-  directory = choice.filePaths[0];
-  return project;
+  return openFolder(choice.filePaths[0]);
 });
 handle('project-save', async project => {
   let dest = directory;
@@ -46,6 +84,7 @@ handle('project-save', async project => {
     throw error;
   }
   directory = dest;
+  await remember(dest, project.name);
   return dest;
 });
 handle('project-pdf', async (html, name, paper) => {
@@ -62,7 +101,9 @@ handle('project-pdf', async (html, name, paper) => {
   } finally { printing = null; page.destroy(); }
 });
 
-app.whenReady().then(async () => {
+if (!app.requestSingleInstanceLock()) app.quit();
+else app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
+if (app.hasSingleInstanceLock()) app.whenReady().then(async () => {
   protocol.handle('resumis', async request => {
     const url = new URL(request.url);
     if (url.host !== 'app') return new Response(null, { status: 404 });

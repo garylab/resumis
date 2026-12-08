@@ -11,6 +11,20 @@ function stored() {
 }
 
 export function initPanelResizers(workspace) {
+  for (const button of document.querySelectorAll('[data-panel]')) {
+    const name = button.dataset.panel;
+    const key = 'resumis-hide-' + name;
+    function setHidden(hidden) {
+      workspace.classList.toggle('hide-' + name, hidden);
+      button.setAttribute('aria-expanded', String(!hidden));
+    }
+    try { setHidden(localStorage.getItem(key) === 'true'); } catch {}
+    button.addEventListener('click', () => {
+      const hidden = button.getAttribute('aria-expanded') === 'true';
+      setHidden(hidden);
+      try { localStorage.setItem(key, String(hidden)); } catch {}
+    });
+  }
   const read = name => parseFloat(getComputedStyle(workspace).getPropertyValue(`--${name}-width`)) || 0;
   const widths = { preview: read('preview'), appearance: read('appearance'), ...stored() };
 
