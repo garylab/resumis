@@ -1,20 +1,9 @@
 export function initLibrary(loadProject) {
   const api = window.resumis;
-  const byId = id => document.getElementById(id);
-  const dialog = byId('resume-library');
-  const status = byId('library-status');
-  const picker = byId('repo-picker');
-  const prompt = byId('device-prompt');
-  let login, timer, repos = [], working = false;
-
-  function row(list, label, action) {
-    const li = document.createElement('li');
-    const button = document.createElement('button');
-    button.textContent = label;
-    button.addEventListener('click', () => run(action));
-    li.append(button);
-    list.append(li);
-  }
+  const el = id => document.getElementById(id);
+  const dialog = el('resume-library'), status = el('library-status');
+  const repos = el('repo-picker'), branches = el('branch-picker'), files = el('remote-projects');
+  let working = false, save, provider, repositories;
   async function run(action) {
     if (working) return;
     working = true;
@@ -22,93 +11,95 @@ export function initLibrary(loadProject) {
     catch (error) { status.textContent = error.message.replace(/^Error invoking remote method '[^']+': Error: /, ''); }
     finally { working = false; }
   }
-  function account(name) {
-    login = name;
-    byId('github-account').textContent = login ? 'Disconnect @' + login : 'Connect GitHub';
-    byId('browse-github').hidden = !login;
-    picker.hidden = true;
-    byId('remote-projects').replaceChildren();
+  function button(id, action) { el(id).onclick = () => run(action); }
+  function row(list, title, action) {
+    const li = document.createElement('li'), button = document.createElement('button');
+    button.textContent = title;
+    button.onclick = () => run(action);
+    li.append(button); list.append(li);
   }
-  async function openLibrary() {
-    if (!dialog.open) dialog.showModal();
+  function reset() {
+    el('cloud-tools').hidden = true;
+    el('save-github').hidden = repos.hidden = branches.hidden = true;
+    files.replaceChildren(); status.textContent = '';
+  }
+  async function show(saveAction) {
+    save = saveAction;
+    reset();
+    dialog.showModal();
+    el('open-tools').hidden = Boolean(save);
+    el('library-title').textContent = save ? 'Save resume to' : 'My resumes';
+    el('browse-project').textContent = save ? 'Local folder…' : 'Open folder…';
+    if (save) return;
     const library = await api.library();
-    const list = byId('local-projects');
-    list.replaceChildren();
-    for (const item of library.recent) row(list, item.name + ' · ' + item.folder, () => edit(api.openRecent(item.folder)));
-    byId('new-template').replaceChildren(...library.templates.map(name => new Option(name, name)));
-    status.textContent = library.recent.length ? '' : 'Open a resume folder or start from a template.';
-    try { account(await api.githubStatus()); }
-    catch (error) { account('saved account'); throw error; }
+    const list = el('local-projects'); list.replaceChildren();
+    for (const item of library.recent) row(list, item.name + ' · ' + item.folder, async () => {
+      if (item.provider !== 'local') await authorize(item.provider);
+      await edit(api.openRecent(item.key));
+    });
+    el('new-template').replaceChildren(...library.templates.map(name => new Option(name, name)));
   }
-  async function edit(result, imported = false) {
+  async function edit(result) {
     const project = await result;
-    if (!project) return;
-    loadProject(project);
-    api.dirty(imported);
-    dialog.close();
+    if (project) { loadProject(project); dialog.close(); }
   }
-  async function cancel() {
-    clearTimeout(timer);
-    if (!prompt.hidden) {
-      prompt.hidden = true;
-      await api.githubCancel();
+  async function store(choice) { if (await save(choice)) dialog.close(); }
+  async function authorize(selected) {
+    let login = await api.accountStatus(selected);
+    if (!login) {
+      status.textContent = 'Finish signing in in your browser.';
+      el('cancel-auth').hidden = false;
+      try { login = await api.connect(selected); } finally { el('cancel-auth').hidden = true; }
+    }
+    return login;
+  }
+  async function browse(selected) {
+    reset(); provider = selected;
+    const login = await authorize(provider);
+    el('account-name').textContent = login;
+    el('cloud-tools').hidden = false;
+    status.textContent = '';
+    if (provider === 'google') {
+      if (save) return store({ provider });
+      const items = await api.driveFiles();
+      for (const file of items) row(files, file.name, () => edit(api.cloudOpen('google', { id: file.id })));
+      if (!items.length) status.textContent = 'No Resumis files in this Drive account.';
+    } else {
+      repositories = await api.githubRepos();
+      repos.replaceChildren(new Option('Choose repository', ''), ...repositories.map(item => new Option(item.name, item.name)));
+      repos.hidden = false;
     }
   }
-  function schedule(delay) {
-    timer = setTimeout(() => {
-      if (working) { schedule(500); return; }
-      run(async () => {
-        try {
-          const result = await api.githubPoll();
-          if (result.delay) { schedule(result.delay); return; }
-          account(result.login);
-          status.textContent = 'GitHub connected.';
-          prompt.hidden = true;
-        } catch (error) { prompt.hidden = true; throw error; }
-      });
-    }, delay);
+  async function selectBranch() {
+    files.replaceChildren();
+    el('save-github').hidden = true;
+    if (!branches.value) { status.textContent = 'Initialize the repository with a branch first.'; return; }
+    status.textContent = '';
+    if (save) { el('save-github').hidden = false; return; }
+    const target = { repo: repos.value, branch: branches.value };
+    const folders = await api.githubFolders(target.repo, target.branch);
+    for (const folder of folders) row(files, folder.name, () => edit(api.cloudOpen('github', { ...target, folder: folder.name })));
+    if (!folders.length) status.textContent = 'No resumes on this branch.';
   }
-  function click(id, action) { byId(id).addEventListener('click', () => run(action)); }
-  click('open-project', openLibrary);
-  click('browse-project', () => edit(api.open()));
-  click('create-template', () => edit(api.newProject(byId('new-template').value)));
-  click('close-library', () => dialog.close());
-  click('cancel-device', cancel);
-  click('github-account', async () => {
-    if (login) {
-      await api.githubDisconnect();
-      account(null);
-      status.textContent = 'Disconnected.';
-    } else if (prompt.hidden) {
-      const result = await api.githubStart();
-      byId('device-code').textContent = result.code;
-      prompt.hidden = false;
-      status.textContent = 'Waiting for authorization…';
-      schedule(result.delay);
-    }
+  repos.onchange = () => run(async () => {
+    branches.hidden = el('save-github').hidden = true; files.replaceChildren();
+    if (!repos.value) return;
+    const names = await api.githubBranches(repos.value);
+    branches.replaceChildren(...names.map(name => new Option(name, name)));
+    branches.value = repositories.find(item => item.name === repos.value).branch;
+    branches.hidden = false;
+    await selectBranch();
   });
-  click('browse-github', async () => {
-    status.textContent = 'Loading repositories…';
-    repos = await api.githubRepos();
-    picker.replaceChildren(new Option('Select a repository', ''), ...repos.map(repo => new Option(repo.name, repo.name)));
-    picker.hidden = false;
-    byId('remote-projects').replaceChildren();
-    status.textContent = repos.length ? '' : 'No accessible repositories.';
-  });
-  picker.addEventListener('change', () => run(async () => {
-    const repo = repos.find(item => item.name === picker.value);
-    const list = byId('remote-projects');
-    list.replaceChildren();
-    if (!repo) return;
-    picker.disabled = true;
-    try {
-      status.textContent = 'Loading resumes…';
-      const folders = await api.githubFolders(repo.name, repo.branch);
-      for (const folder of folders) row(list, folder.name, () => edit(api.githubImport(repo.name, folder), true));
-      status.textContent = folders.length ? 'Select a resume to open a local copy.' : 'No resume folders on ' + repo.branch + '.';
-    } finally { picker.disabled = false; }
-  }));
-  dialog.addEventListener('cancel', event => { if (working) event.preventDefault(); });
-  dialog.addEventListener('close', () => { cancel().catch(error => errorToast(error.message)); });
-  return { open: () => run(openLibrary), close: () => { if (dialog.open) dialog.close(); } };
+  branches.onchange = () => run(selectBranch);
+  button('save-github', () => store({ provider, repo: repos.value, branch: branches.value }));
+  button('open-project', () => show());
+  button('browse-project', () => save ? store({ provider: 'local' }) : edit(api.open()));
+  button('create-template', () => edit(api.newProject(el('new-template').value)));
+  button('browse-github', () => browse('github'));
+  button('browse-google', () => browse('google'));
+  button('disconnect-account', async () => { await api.disconnect(provider); reset(); });
+  button('close-library', () => dialog.close());
+  el('cancel-auth').onclick = () => api.cancelAuth();
+  dialog.addEventListener('cancel', event => { if (working) { event.preventDefault(); api.cancelAuth(); } });
+  return { open: () => run(() => show()), choose: callback => run(() => show(callback)), close: () => { if (dialog.open) dialog.close(); } };
 }

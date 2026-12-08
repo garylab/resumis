@@ -1,3 +1,4 @@
+import { desktopOAuth } from './desktop-oauth.js';
 import { validPhoto } from '../public/static/js/photo.js';
 import { Github, GithubError } from './github.js';
 import { loadSession, saveSession, loadRepoPreference, rememberRepo } from './session.js';
@@ -43,6 +44,12 @@ export function createApp(fetcher = (...args) => fetch(...args)) {
       const url = new URL(request.url);
       if (url.pathname.startsWith('/static/')) {
         return env.ASSETS ? env.ASSETS.fetch(request) : text('Not Found', 404);
+      }
+      if (url.pathname.startsWith('/desktop/') || (url.pathname === '/auth/callback' && url.searchParams.get('state')?.startsWith('desktop.'))) {
+        try {
+          const response = await desktopOAuth(request, env, fetcher);
+          if (response) return response;
+        } catch { return text('Authorization service unavailable', 502, { 'Cache-Control': 'no-store' }); }
       }
       let session = await loadSession(request, env);
       const before = JSON.stringify(session);

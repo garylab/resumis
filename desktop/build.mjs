@@ -1,11 +1,12 @@
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, rm, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { render } from '../src/views.js';
 import { resumes } from '../src/generated/data.js';
 
 const out = 'dist/desktop';
+await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await cp('public/static', out + '/static', { recursive: true });
-for (const file of ['main.cjs', 'preload.cjs', 'project.cjs', 'account.cjs', 'oauth.json']) await cp('desktop/' + file, out + '/' + file);
+for (const file of ['main.cjs', 'preload.cjs', 'project.cjs', 'account.cjs', 'auth.cjs', 'drive.cjs']) await cp('desktop/' + file, out + '/' + file);
 await cp('LICENSE', out + '/LICENSE');
 const vendor = out + '/static/vendor';
 for (const file of ['lib/codemirror.css', 'lib/codemirror.js', 'mode/markdown/markdown.js', 'mode/css/css.js', 'LICENSE']) {

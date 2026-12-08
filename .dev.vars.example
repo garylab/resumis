@@ -4,6 +4,10 @@ GITHUB_CLIENT_SECRET=your-github-oauth-client-secret
 # Generate with: openssl rand -hex 32
 SESSION_SECRET=replace-with-a-random-secret-of-at-least-32-characters
 
+# Google Drive desktop sign-in (Web application OAuth client).
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
 # Optional settings. Leave blank to use defaults or disable the feature.
 SITE_NAME=Resumis
 PUBLIC_ORIGIN=

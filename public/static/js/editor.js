@@ -422,13 +422,19 @@ if (window.resumis) {
   document.getElementById('saveResume').addEventListener('submit', async event => {
     event.preventDefault();
     const saving = revision;
-    try {
+    async function save(choice) {
       const folder = await window.resumis.save({ name: nameInput.value, content: contentEditor.getValue(),
-        style: styleEditor.getValue(), photo: photoData.value });
+        style: styleEditor.getValue(), photo: photoData.value }, choice);
       if (folder) {
         if (saving === revision) window.resumis.dirty(false);
         successToast('Saved to ' + folder);
       }
+      return folder;
+    }
+    try {
+      const target = await window.resumis.location();
+      if (!target || event.submitter?.id === 'save-as') await library.choose(save);
+      else await save();
     } catch (error) { errorToast(error.message); }
   });
 } else {

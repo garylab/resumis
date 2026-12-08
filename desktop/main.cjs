@@ -4,11 +4,13 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { readProject, writeProject } = require('./project.cjs');
 
+const auth = require('./auth.cjs');
+const drive = require('./drive.cjs');
 const github = require('./account.cjs');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'resumis', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 const home = 'resumis://app/index.html';
-let win, directory, printing, busy, dirty;
+let win, location, printing, busy, dirty;
 const safeName = name => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').trim().slice(0, 100) || 'Resume';
 function discard() {
   return !dirty || dialog.showMessageBoxSync(win, { type: 'question', message: 'Discard unsaved changes?',
@@ -30,62 +32,98 @@ async function recent() {
   try { return JSON.parse(await fs.readFile(registry(), 'utf8')); }
   catch (e) { if (e.code === 'ENOENT') return []; throw e; }
 }
-async function remember(folder, name) {
-  const items = (await recent()).filter(item => item.folder !== folder);
-  await fs.writeFile(registry() + '.tmp', JSON.stringify([{ folder, name }, ...items]));
+function label(target) {
+  if (target.provider === 'local') return target.folder;
+  if (target.provider === 'google') return 'Google Drive · ' + target.account;
+  return 'GitHub · ' + target.repo + ' (' + target.branch + ') / ' + target.folder;
+}
+function identity(target) {
+  return JSON.stringify([target.provider, target.account, target.folder, target.repo, target.branch, target.id]);
+}
+function fromItem(item) { return item.target || { provider: 'local', folder: item.folder }; }
+async function remember(target, name) {
+  location = target;
+  const items = (await recent()).filter(item => identity(fromItem(item)) !== identity(target));
+  await fs.writeFile(registry() + '.tmp', JSON.stringify([{ target, name }, ...items]));
   await fs.rename(registry() + '.tmp', registry());
 }
-async function openFolder(folder) {
-  const project = await readProject(folder);
-  await remember(folder, project.name);
-  directory = folder;
+async function accountFor(provider) {
+  if (!['github','google'].includes(provider)) throw new Error('Unknown account provider.');
+  return (await auth.current(provider))?.login;
+}
+async function openTarget(target) {
+  if (!discard()) return;
+  let project;
+  if (target.provider === 'local') project = await readProject(target.folder);
+  else {
+    if (!target.account || await accountFor(target.provider) !== target.account) throw new Error('Connect the account ' + target.account + ' to open this resume.');
+    ({ project, target } = await (target.provider === 'github' ? github : drive).open(target));
+  }
+  await remember(target, project.name);
   return project;
 }
-handle('library', async () => ({ recent: await recent(), templates: require('./templates.json').map(t => t.name) }));
-handle('library-open', async folder => {
-  if (!(await recent()).some(item => item.folder === folder)) throw new Error('Unknown project');
-  if (discard()) return openFolder(folder);
+handle('library', async () => ({
+  recent: (await recent()).map(item => ({ key: identity(fromItem(item)), name: item.name, folder: label(fromItem(item)), provider: fromItem(item).provider })),
+  templates: require('./templates.json').map(t => t.name),
+}));
+handle('library-open', async key => {
+  const item = (await recent()).find(item => identity(fromItem(item)) === key);
+  if (!item) throw new Error('Unknown project');
+  return openTarget(fromItem(item));
 });
 handle('library-new', name => {
   const project = require('./templates.json').find(item => item.name === name);
-  if (project && discard()) { directory = undefined; return project; }
+  if (project && discard()) { location = undefined; return project; }
 });
-handle('github-status', async () => (await github.current())?.login);
-handle('github-start', github.start);
-handle('github-poll', github.poll);
-handle('github-cancel', github.cancel);
-handle('github-disconnect', github.disconnect);
+handle('account-status', accountFor);
+handle('account-connect', async provider => { await accountFor(provider); return auth.connect(provider); });
+handle('account-disconnect', async provider => {
+  if (!['github','google'].includes(provider)) throw new Error('Unknown account provider.');
+  await auth.disconnect(provider);
+});
+ipcMain.on('account-cancel', event => { if (trusted(event)) auth.cancel(); });
 handle('github-repos', github.repositories);
+handle('github-branches', github.branches);
 handle('github-folders', github.folders);
-handle('github-import', async (...args) => {
-  if (!discard()) return;
-  const project = await github.importProject(...args);
-  directory = undefined;
-  return project;
+handle('drive-files', drive.list);
+handle('cloud-open', async (provider, options) => {
+  const account = await accountFor(provider);
+  return openTarget(provider === 'google' ? { provider, account, id: options.id } :
+    { provider, account, repo: options.repo, branch: options.branch, folder: options.folder });
 });
 handle('project-open', async () => {
-  if (!discard()) return;
   const choice = await dialog.showOpenDialog(win, { title: 'Open resume folder', properties: ['openDirectory'] });
-  if (choice.canceled) return;
-  return openFolder(choice.filePaths[0]);
+  if (!choice.canceled) return openTarget({ provider: 'local', folder: choice.filePaths[0] });
 });
-handle('project-save', async project => {
-  let dest = directory;
-  if (!dest) {
-    const choice = await dialog.showSaveDialog(win, { title: 'Create resume folder', defaultPath: path.join(app.getPath('documents'), safeName(project.name)) });
-    if (choice.canceled) return;
-    dest = choice.filePath;
-    await fs.mkdir(dest);
+handle('project-location', () => location && { provider: location.provider, label: label(location) });
+handle('project-save', async (project, choice) => {
+  let target = location;
+  if (choice) {
+    const { provider } = choice;
+    if (provider === 'local') target = { provider };
+    else {
+      const account = await accountFor(provider);
+      if (!account) throw new Error('Connect your account first.');
+      target = provider === 'github' ? { provider, account, repo: choice.repo, branch: choice.branch, folder: project.name } : { provider, account };
+    }
   }
-  try {
-    await writeProject(dest, project);
-  } catch (error) {
-    if (!directory) await fs.rmdir(dest).catch(() => {});
-    throw error;
+  if (!target) throw new Error('Choose a save location.');
+  if (target.provider === 'local') {
+    const create = !target.folder;
+    if (create) {
+      const selected = await dialog.showSaveDialog(win, { title: 'Create resume folder', defaultPath: path.join(app.getPath('documents'), safeName(project.name)) });
+      if (selected.canceled) return;
+      await fs.mkdir(selected.filePath);
+      target = { ...target, folder: selected.filePath };
+    }
+    try { await writeProject(target.folder, project); }
+    catch (error) { if (create) await fs.rmdir(target.folder).catch(() => {}); throw error; }
+  } else {
+    if (await accountFor(target.provider) !== target.account) throw new Error('Reconnect ' + target.account + ' to save.');
+    target = await (target.provider === 'google' ? drive : github).save(target, project);
   }
-  directory = dest;
-  await remember(dest, project.name);
-  return dest;
+  await remember(target, project.name);
+  return label(target);
 });
 handle('project-pdf', async (html, name, paper) => {
   const choice = await dialog.showSaveDialog(win, { defaultPath: safeName(name) + '.pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
@@ -126,7 +164,7 @@ if (app.hasSingleInstanceLock()) app.whenReady().then(async () => {
       { label: 'New from template', submenu: require('./templates.json').map(template => ({
         label: template.name, click() {
           if (busy || !discard()) return;
-          directory = undefined;
+          location = undefined;
           win.webContents.send('project-loaded', template);
         },
       })) }, { role: 'quit' },
