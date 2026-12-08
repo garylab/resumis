@@ -33,9 +33,17 @@ Build Markdown resumes with live preview and save them to your GitHub repository
 
 Each resume lives in its own repository folder as `resume.md`, `style.css`, and an optional `photo.jpg`. Visual changes appear in Advanced CSS and are saved to `style.css`.
 
+## Electron desktop app
+
+Download a portable build from [GitHub Releases](https://github.com/garylab/resumis/releases). Extract the entire archive and launch Resumis. The editor, fonts, templates and PDF export work offline. No GitHub account is required.
+
+Choose **File → New from template** to start a resume. On the first **Save**, choose a location and enter a new folder name. Subsequent saves update that folder. **Open** loads a folder containing `resume.md` and `style.css`. The optional `photo.jpg` holds the portrait and `resumis.json` stores the display name. **PDF** exports the preview to a file.
+
+To run from source, install Node.js 22.12 or newer and run `npm ci` followed by `npm run desktop`. Run `npm run desktop:package` to build for the current platform under `dist/packages/`. After building, `npm run test:desktop` exercises save, reopen and multi-page PDF export in Electron.
+
 ## Local setup
 
-Requires Node.js 22+ and npm.
+Requires Node.js 22.12+ and npm.
 
 ```sh
 npm ci

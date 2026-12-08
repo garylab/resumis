@@ -45,7 +45,7 @@ function toastHost() {
         host.id = 'toast-container';
         document.body.append(host);
     }
-    host.className = 'pointer-events-none fixed top-4 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-3';
+    if (!host.className) host.className = 'pointer-events-none fixed top-4 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-3';
     return host;
 }
 

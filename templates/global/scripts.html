@@ -1,6 +1,6 @@
 {% with messages = get_flashed_messages() %}
 {% for message in messages %}<div hidden data-flash="error">{{message}}</div>{% endfor %}
 {% endwith %}
-<div id="toast-container" class="pointer-events-none fixed top-4 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-3"></div>
+<div id="toast-container" class="pointer-events-none fixed {% if desktop %}bottom-4{% else %}top-4{% endif %} right-4 z-50 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-3"></div>
 <script src="{{url_for('static', filename='js/script.js')}}"></script>
 <script>initUI();</script>

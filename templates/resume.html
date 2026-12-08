@@ -9,7 +9,7 @@
   <meta property="og:title" content="{{ seo.title }} - {{ sitename }}">
   <meta property="og:description" content="{{seo.description}}">
   <link rel="canonical" href="{{seo.canonical}}"/>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+  <link rel="stylesheet" href="{% if desktop %}/static/vendor/codemirror/lib/codemirror.css{% else %}https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css{% endif %}">
   {% include 'global/head.html' %}
   <link rel="stylesheet" href="{{url_for('static', filename='css/editor.css')}}">
 </head>
@@ -35,8 +35,9 @@
 
       <aside class="editor-panel appearance-panel" aria-label="Appearance">
         <div class="editor-bar">
+          {% if desktop %}<button type="button" id="open-project" class="action-button action-outline">Open</button>{% else %}
           <a class="icon-btn" href="{{url_for('resume.get_resumes')}}" aria-label="Back to My Resumes"
-             title="Back to My Resumes"><svg class="icon" aria-hidden="true"><use href="/static/img/icons.svg#house"></use></svg></a>
+             title="Back to My Resumes"><svg class="icon" aria-hidden="true"><use href="/static/img/icons.svg#house"></use></svg></a>{% endif %}
           <div class="editor-actions">
             <button type="submit" class="action-button action-outline">Save</button>
             <button type="button" id="export-pdf" class="action-button action-accent"><svg class="icon" aria-hidden="true"><use href="/static/img/icons.svg#download"></use></svg> PDF</button>
@@ -96,10 +97,10 @@
 </main>
 
 {% include 'global/scripts.html' %}
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/markdown/markdown.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/11.1.1/marked.min.js"></script>
+<script src="{% if desktop %}/static/vendor/codemirror/lib/codemirror.js{% else %}https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js{% endif %}"></script>
+<script src="{% if desktop %}/static/vendor/codemirror/mode/markdown/markdown.js{% else %}https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/markdown/markdown.min.js{% endif %}"></script>
+<script src="{% if desktop %}/static/vendor/codemirror/mode/css/css.js{% else %}https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js{% endif %}"></script>
+<script src="{% if desktop %}/static/vendor/marked/marked.min.js{% else %}https://cdnjs.cloudflare.com/ajax/libs/marked/11.1.1/marked.min.js{% endif %}"></script>
 <script type="module" src="{{url_for('static', filename='js/editor.js')}}"></script>
 </body>
 </html>

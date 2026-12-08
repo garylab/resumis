@@ -286,6 +286,7 @@ photoFile.addEventListener('change', async () => {
   photoStatus.textContent = 'Preparing photo…';
   try {
     photoData.value = await preparePhoto(file);
+    photoData.dispatchEvent(new Event('change'));
     ensurePhotoStyles();
     const markdown = contentEditor.getValue();
     if (!/!\[[^\]]*\]\(photo\.jpg\)/.test(markdown)) {
@@ -383,6 +384,12 @@ document.getElementById('export-pdf').addEventListener('click', async () => {
     try { await portrait.decode(); } catch { errorToast('The photo could not load. Replace or remove it before printing.'); return; }
   }
   doc.title = nameInput.value;
+  if (window.resumis) {
+    try {
+      if (await window.resumis.pdf(doc.documentElement.outerHTML, nameInput.value, paper)) successToast('PDF exported.');
+    } catch (error) { errorToast(error.message); }
+    return;
+  }
   preview.contentWindow.focus();
   preview.contentWindow.print();
 });
@@ -392,7 +399,44 @@ document.getElementById('saveResume').addEventListener('submit', () => {
   contentEditor.save();
   styleEditor.save();
 });
-initFormSubmits();
+if (window.resumis) {
+  let revision = 0;
+  function changed() { revision++; window.resumis.dirty(true); }
+  contentEditor.on('change', changed);
+  styleEditor.on('change', changed);
+  nameInput.addEventListener('input', changed);
+  photoData.addEventListener('change', changed);
+  function loadProject(project) {
+    photoData.value = project.photo;
+    nameInput.value = project.name;
+    finishRename();
+    contentEditor.setValue(project.content);
+    styleEditor.setValue(project.style);
+    render(true);
+    window.resumis.dirty(false);
+  }
+  window.resumis.onTemplate(loadProject);
+  document.getElementById('open-project').addEventListener('click', async () => {
+    try {
+      const project = await window.resumis.open();
+      if (project) loadProject(project);
+    } catch (error) { errorToast(error.message); }
+  });
+  document.getElementById('saveResume').addEventListener('submit', async event => {
+    event.preventDefault();
+    const saving = revision;
+    try {
+      const folder = await window.resumis.save({ name: nameInput.value, content: contentEditor.getValue(),
+        style: styleEditor.getValue(), photo: photoData.value });
+      if (folder) {
+        if (saving === revision) window.resumis.dirty(false);
+        successToast('Saved to ' + folder);
+      }
+    } catch (error) { errorToast(error.message); }
+  });
+} else {
+  initFormSubmits();
+}
 initPanelResizers(document.querySelector('.editor-workspace'));
 ensurePhotoStyles();
 render(true);
